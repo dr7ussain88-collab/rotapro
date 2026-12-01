@@ -1,5 +1,5 @@
 /* RotaPro service worker: works offline after the first visit */
-const VERSION = "rotapro-v1";
+const VERSION = "rotapro-v2";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./maskable-512.png"];
 const LIBS = ["https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"];
 
@@ -21,7 +21,7 @@ self.addEventListener("fetch", e => {
   const url = new URL(req.url);
   // App pages: network first (to get updates), fall back to cache when offline
   if (req.mode === "navigate" || (url.origin === location.origin && url.pathname.endsWith(".html"))) {
-    e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(VERSION).then(c => c.put("./index.html", cp)); return r; })
+    e.respondWith(fetch(req, { cache: "no-store" }).then(r => { const cp = r.clone(); caches.open(VERSION).then(c => c.put("./index.html", cp)); return r; })
       .catch(() => caches.match("./index.html")));
     return;
   }
