@@ -508,7 +508,7 @@ function blocked(id,d,s){
 
 let sel=null,showPat=false,MC={};
 const mxOf=id=>{const e=emp(id);return e&&e.mx>0?e.mx:Infinity};
-function monthCnt(id){const n=new Date(Y,M+1,0).getDate();let c=0;for(let d=1;d<=n;d++)for(let s=0;s<NS;s++){const k=key(d,s);if((st.a[k]||[]).includes(id)||st.l[k]===id)c++}return c}
+function monthCnt(id){const n=new Date(Y,M+1,0).getDate();let c=0;for(let d=1;d<=n;d++)for(let s=0;s<NS;s++){const k=key(d,s);if((st.a[k]||[]).includes(id)||st.l[k]===id)c++}return c+ocSiteArr(id).tot}
 function ask(msg){return new Promise(r=>{const o=$("dlg");$("dmsg").textContent=msg;o.hidden=false;$("dok").focus();const f=v=>{o.hidden=true;$("dok").onclick=$("dno").onclick=null;r(v)};$("dok").onclick=()=>f(true);$("dno").onclick=()=>f(false)})}
 function note(msg){const t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(note.t);note.t=setTimeout(()=>{t.hidden=true},6000)}
 function chip(e,extra,p,full){return `<span class="chip${p?" pick":""}${p&&e.id===sel?" sel":""}${!p&&sel&&e.id===sel?" hl":""}" ${p?'tabindex="0" role="button" ':""}data-id="${e.id}" style="--c:${color(e.id)}" title="${esc(e.name)}">${esc(full?FL(e):LB(e))}${extra||""}</span>`}
@@ -517,6 +517,7 @@ const dPrev=ds=>new Date(Date.parse(ds+"T00:00:00Z")-864e5).toISOString().slice(
 const ocOn=(id,ds)=>(st.oc[id]||[]).find(o=>o.d===ds)||null;
 const ocCov=(o,s)=>!!(o&&o.site&&(o.h===24||s>0));
 const ocSiteK=k=>{const i=k.indexOf("|"),ds=k.slice(0,i),q=+k.slice(i+1);return st.emps.filter(e=>st.oc[e.id]&&ocCov(ocOn(e.id,ds),q))};
+const ocSiteArr=id=>{const a=Array(NS).fill(0),pre=`${Y}-${pad(M+1)}-`;let fr=0,sa=0;for(const o of (st.oc[id]||[])){if(!o.site||!o.d.startsWith(pre))continue;for(let q=0;q<NS;q++)if(ocCov(o,q))a[q]++;const wd=new Date(o.d+"T12:00:00").getDay();if(wd===5)fr++;if(wd===6)sa++}return {a,tot:a.reduce((x,y)=>x+y,0),fr,sa}};
 const ocRest=(id,ds)=>!!(st.oc[id]||[]).length&&!!ocOn(id,dPrev(ds));
 const vacOn=(id,ds)=>(st.vac[id]||[]).some(v=>ds>=v.from&&ds<=v.to)||(st.offr[id]||[]).some(v=>ds>=v.from&&ds<=v.to)||(!!st.oc[id]&&(!!ocOn(id,ds)||ocRest(id,ds)));
 const inCell=(k,id)=>(st.a[k]||[]).includes(id)||st.l[k]===id;
@@ -532,7 +533,7 @@ function render(){
   $("title").textContent=`${MONTHS[M]} ${Y}`;
   const n=new Date(Y,M+1,0).getDate();
   const counts={};
-  MC={};for(let d=1;d<=n;d++)for(let s=0;s<NS;s++){const k=key(d,s);(st.a[k]||[]).forEach(i=>MC[i]=(MC[i]||0)+1);if(st.l[k])MC[st.l[k]]=(MC[st.l[k]]||0)+1}
+  MC={};for(let d=1;d<=n;d++)for(let s=0;s<NS;s++){const k=key(d,s);(st.a[k]||[]).forEach(i=>MC[i]=(MC[i]||0)+1);if(st.l[k])MC[st.l[k]]=(MC[st.l[k]]||0)+1;ocSiteK(k).forEach(e=>MC[e.id]=(MC[e.id]||0)+1)}
   let rows="";
   for(let d=1;d<=n;d++){
     const wd=new Date(Y,M,d).getDay();
@@ -542,6 +543,7 @@ function render(){
       const ids=(st.a[k]||[]).filter(emp);
       ids.forEach(i=>counts[i]=(counts[i]||0)+1);
       if(emp(st.l[k]))counts[st.l[k]]=(counts[st.l[k]]||0)+1;
+      ocSiteK(k).forEach(e=>counts[e.id]=(counts[e.id]||0)+1);
       const free=st.emps.filter(e=>!ids.includes(e.id)&&st.l[k]!==e.id&&!blocked(e.id,d,s)&&(MC[e.id]||0)<mxOf(e.id));
       tds+=`<td><div class="cg" data-cg="${k}">${leadHTML(k,d,s,ids)}${ocSiteK(k).map(e=>chip(e,"<small>☎</small>").replace('class="chip','class="chip occ')).join("")}${ids.map(i=>chip(emp(i),(blocked(i,d,s)?`<span title="مخالفة قاعدة الراحة أو إجازة أو أوف مطلوب">⚠</span>`:"")+`<button type="button" data-k="${k}" data-e="${i}" aria-label="إزالة">×</button>`)).join("")}`+
         (st.mode==="g"?(st.groups.some(g=>g.members.length)?`<select class="addp" data-k="${k}" data-gsel="1" aria-label="إضافة قروب" title="إضافة قروب"><option value="">+</option>${st.groups.filter(g=>g.members.length).map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select>`:""):(free.length?`<button type="button" class="addp" data-k="${k}" data-add="e" data-o="${free.map(e=>e.id).join(",")}" aria-label="إضافة موظف" title="إضافة موظف">+</button>`:""))+`</div></td>`;
@@ -560,6 +562,7 @@ function render(){
       for(let s=0;s<NS;s++)if(inCell(key(d,s),se.id)){c[s]++;w=true;if(st.l[key(d,s)]===se.id)lc++}
       if(w){if(wd===5)fr++;if(wd===6)sa++}
     }
+    {const o=ocSiteArr(se.id);o.a.forEach((v,i)=>c[i]+=v);fr+=o.fr;sa+=o.sa}
     const ar=x=>LANG==="en"?String(x):String(x).replace(/\d/g,q=>"٠١٢٣٤٥٦٧٨٩"[q]);
     const nmS=[...SN(),"أوف","إجازة"],runs=[];
     for(let d=1;d<=n;d++){
@@ -660,7 +663,7 @@ async function runAutoI(LM){
   for(let t=1;t<=cyc+7&&!hasPrev;t++)for(let s=0;s<NS;s++)if((st.a[at(Y,M,1-t,s)]||[]).length||st.l[at(Y,M,1-t,s)])hasPrev=true;
   const BMAX=Math.max(6,wk+EXT);
   const mxOf1=id=>{const e=emp(id);return e&&e.mx>0?e.mx:Infinity};
-  const CAP=U.map(u=>Math.min(Infinity,...u.m.map(mxOf1)));
+  const CAP=U.map(u=>Math.min(Infinity,...u.m.map(id=>Math.max(0,mxOf1(id)-ocSiteArr(id).tot))));
   const attempt=rnd=>{
     clr();
     const init=U.map((u,i)=>{
@@ -1016,6 +1019,7 @@ const exportXlsx=async()=>{
       else if(!lm&&o.vac&&o.v<0){c.value="V";sty(c,{bold:true,size:10,bg:VACB,color:VACT});vd++}
       else{c.value="";sty(c,{bg:we?GRY:OFFC})}
     }
+    if(!lm){const o=ocSiteArr(e.id);o.a.forEach((v,i)=>cnt[i]+=v);fr+=o.fr;sa+=o.sa}
     const tot=cnt.reduce((x,y)=>x+y,0);
     const vals=[tot,...cnt,fr,sa,lm?tot:0,vd];
     vals.forEach((v,i)=>{const c=r.getCell(2+n+i);c.value=v;sty(c,{bold:i===0,bg:ri%2?"FFF8FAFC":"FFFFFFFF"})});
@@ -1057,6 +1061,7 @@ const exportXlsx=async()=>{
     const days=[];for(let d=1;d<=n;d++)days.push(stOf(e.id,d));
     const cnt=Array(NS).fill(0);let fr=0,sa=0,ld=0,vd=0;
     let ocn=0;days.forEach((o,i)=>{const wd=new Date(Y,M,i+1).getDay();if(o.v>=0){cnt[o.v]++;if(wd===5)fr++;if(wd===6)sa++;if(o.lead)ld++}else if(o.oc)ocn++;else if(o.vac&&!o.ocr)vd++});
+    {const o=ocSiteArr(e.id);o.a.forEach((v,i)=>cnt[i]+=v);fr+=o.fr;sa+=o.sa}
     const runs=[];days.forEach(o=>{const v=o.v>=0?o.v:o.oc?NS+2:(o.vac&&!o.ocr&&!o.req?NS+1:NS);const L=runs[runs.length-1];if(L&&L.v===v)L.n++;else runs.push({v,n:1})});
     const lab=[...names,"Off","Vacation","On-call"];
     bar(ws,1,5,`${FL(e)} - ${MEN[M]} ${Y}`,{size:16,bold:true,color:"FFFFFFFF",bg:NAVY,ht:32});
@@ -1110,6 +1115,7 @@ function printDoc(auto=true){
       else if(!lm&&o.oc&&o.v<0)cells+=`<td class="c" style="background:#EDE9FE;color:#5B21B6">OC${o.oc}</td>`;
       else if(!lm&&o.vac&&o.v<0){vd++;cells+=`<td class="c" style="background:#F8DDE8;color:#9D174D">V</td>`}
       else cells+=`<td class="c${x.we?" we":""}"></td>`}
+    if(!lm){const o=ocSiteArr(e.id);o.a.forEach((v,i)=>cnt[i]+=v);fr+=o.fr;sa+=o.sa}
     const tot=cnt.reduce((a,b)=>a+b,0);
     return `<tr><td class="nm">${esc(LB(e))}</td>${cells}<td class="n b">${tot}</td>${cnt.map(c=>`<td class="n">${c}</td>`).join("")}<td class="n">${fr}</td><td class="n">${sa}</td><td class="n">${lm?tot:0}</td><td class="n">${vd}</td></tr>`};
   const leaders=st.emps.filter(e=>days.some(x=>stOf(e.id,x.d).lead));
