@@ -790,7 +790,7 @@ async function runAutoI(LM){
       if(r.miss<best.miss||(r.miss===best.miss&&r.sp<best.sp))best=r;
     }
   }
-  const {stat,wt,miss}=best;const extUsed=best.ext||0;
+  const {stat,wt}=best;let miss=best.miss;const extUsed=best.ext||0;
   if(fair&&N>1){
     const viol=a=>{let v=0,run=0;
       for(let d=1;d<=n;d++){if(a[d]>=0){run++;if(run>wk)v++;if(d>1&&a[d-1]>=0&&a[d]<a[d-1])v++}else run=0}
@@ -823,6 +823,44 @@ async function runAutoI(LM){
   }
   if(LM){const T=st.a;st.a=A0;st.ga=G0;
     for(let d=1;d<=n;d++)for(let s=0;s<NS;s++){const k=key(d,s),c=T[k]||[];if(c.length)st.l[k]=c[0]}}
+  if(!LM&&st.mode==="e"){
+    /* post-pass: give every employee exactly his max shifts (when set) and even out the shifts */
+    const RUNMAX=Math.max(6,wk+EXT);
+    const works=(id,d)=>{for(let q=0;q<NS;q++)if(inCell(at(Y,M,d,q),id))return true;return false};
+    const cellN=(d,q)=>(st.a[key(d,q)]||[]).length+ocSiteK(key(d,q)).length;
+    const runAt=(id,d)=>{let L=0;for(let x=d-1;x>d-15&&works(id,x);x--)L++;let R=0;for(let x=d+1;x<d+15&&works(id,x);x++)R++;return L+R+1};
+    const gapPen=(id,d)=>{let p=0,a=0;for(let x=d-1;x>=1&&!works(id,x);x--)a++;if(a>0&&a<of&&d-1-a>=1)p++;let b=0;for(let x=d+1;x<=n&&!works(id,x);x++)b++;if(b>0&&b<of&&d+1+b<=n)p++;return p};
+    const score=(id,d,q,c)=>c*100+(c>=per?600:0)+gapPen(id,d)*35+(prio&&q===PRI[0]&&c<per?-8:0)+(prio&&PRI&&q===PRI[PRI.length-1]?3:0);
+    const fits=(id,d,q)=>!works(id,d)&&!blocked(id,d,q)&&runAt(id,d)<=RUNMAX;
+    const cap=st.emps.filter(e=>!e.ld&&!e.fm&&e.mx>0);
+    for(let guard=0;guard<600;guard++){
+      const need=cap.map(e=>({e,c:monthCnt(e.id)})).filter(x=>x.c<x.e.mx).sort((a,b)=>(b.e.mx-b.c)-(a.e.mx-a.c));
+      if(!need.length)break;let prog=false;
+      for(const {e} of need){let bk=null,bs=Infinity;
+        for(let d=1;d<=n;d++){if(works(e.id,d))continue;if(runAt(e.id,d)>RUNMAX)continue;
+          for(let q=0;q<NS;q++){if(blocked(e.id,d,q))continue;const sc=score(e.id,d,q,cellN(d,q));if(sc<bs){bs=sc;bk=[d,q]}}}
+        if(bk){const k=key(bk[0],bk[1]);(st.a[k]=st.a[k]||[]).push(e.id);prog=true}}
+      if(!prog)break}
+    /* even out: move people from crowded shifts to thin ones (same count for everyone) */
+    const movable=new Set(st.emps.filter(e=>!e.ld&&!e.fm).map(e=>e.id));
+    for(let guard=0;guard<3000;guard++){
+      let hi=null,hc=-1,lo=null,lc=1e9;
+      for(let d=1;d<=n;d++)for(let q=0;q<NS;q++){const c=cellN(d,q);if(c>hc){hc=c;hi=[d,q]}if(c<lc){lc=c;lo=[d,q]}}
+      if(hc-lc<2)break;
+      let done=false;
+      const thin=[];for(let d=1;d<=n;d++)for(let q=0;q<NS;q++){const c=cellN(d,q);if(c<=hc-2)thin.push([c,d,q])}
+      thin.sort((a,b)=>a[0]-b[0]||(a[1]===hi[0]?-1:1));
+      const fat=[];for(let d=1;d<=n;d++)for(let q=0;q<NS;q++){const c=cellN(d,q);if(c===hc)fat.push([d,q])}
+      outer:for(const [fd,fq] of fat){const fk=key(fd,fq),mem=(st.a[fk]||[]).filter(id=>movable.has(id));
+        for(const id of mem){st.a[fk]=st.a[fk].filter(x=>x!==id);
+          for(const [c,td,tq] of thin){if(fits(id,td,tq)&&gapPen(id,td)===0){const tk=key(td,tq);(st.a[tk]=st.a[tk]||[]).push(id);done=true;break outer}}
+          for(const [c,td,tq] of thin){if(fits(id,td,tq)){const tk=key(td,tq);(st.a[tk]=st.a[tk]||[]).push(id);done=true;break outer}}
+          st.a[fk].push(id)}}
+      if(!done)break}
+    /* recount the shortage for the messages */
+    under=0;underPer=0;swk=0;short.fill(0);miss=0;
+    for(let d=1;d<=n;d++)for(let q=0;q<NS;q++){const c=cellN(d,q);if(mn>0&&c<mn)under+=mn-c;if(c<per){underPer+=per-c;short[q]+=per-c;miss+=per-c;if(wd[d]&&q===PRI[0])swk+=per-c}}
+  }
   const msg=[];
   if(hasPrev)msg.push("تم ربط بداية الشهر بنهاية الشهر السابق.");
   if(mn>0)msg.push(under?`${under} خانة تحت الحد الأدنى (${mn}). زد الموظفين أو زد التمديد (حاليًا ${EXT}).`:`الحد الأدنى (${mn}) محقق في كل الشفتات${extUsed?`، وتم تمديد الدوام ${extUsed} يوم`:""}.`);
